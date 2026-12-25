@@ -20,8 +20,6 @@ Only [Get Categories](#get-categories) is public. The [Shortcuty CLI](https://gi
 
 ## Quickstart: create a draft, then submit it
 
-Replace the placeholders below with your own values.
-
 ### 1. Create a draft
 
 ```sh
@@ -104,8 +102,6 @@ Paths below are relative to the base URL.
 {"categories":["Productivity","Utilities"]}
 ```
 
-The example is abbreviated; the endpoint returns the full list.
-
 ## Shortcuts
 
 ### Create Shortcut
@@ -125,7 +121,6 @@ The example is abbreviated; the endpoint returns the full list.
   }
 }
 ```
-
 
 ### Get My Shortcuts
 
@@ -179,8 +174,6 @@ curl --request POST 'https://shortcuty.app/api/v1/shortcuts/REPLACE_WITH_SHORTCU
 ```
 
 **URL-encoded Form**
-
-For Form requests, let the client set `Content-Type`. Remove any manual `application/json` header; multipart clients must also generate their own boundary.
 
 ```sh
 curl --request POST 'https://shortcuty.app/api/v1/shortcuts/REPLACE_WITH_SHORTCUT_UUID/update' \
@@ -267,7 +260,7 @@ An initial submission is stored on the shortcut itself; history does not synthes
 | `file` | Yes | PNG, JPEG, or GIF image file |
 | `shortcut_id` | Yes | Shortcuty UUID |
 
-Maximum five screenshots per shortcut. File extensions and file content are validated.
+Maximum five screenshots per shortcut.
 
 **Response:** `200`, containing `screenshot` with `id`, `shortcut_id`, `filename`, `url`, `order`, and `created_at`.
 
@@ -301,11 +294,9 @@ The table is the request field reference for create and update. A dash means the
 | `version` | String | — | Optional | Up to 50 characters, e.g. `"1.2.0"` |
 | `changelog` | String | — | Optional | Release notes, up to 10,000 characters |
 
-`action_count` is a response-only field. Sending it in a create or update body returns `400`; it cannot override the server's count.
+`action_count` is read-only.
 
 ### Multiple categories
-
-The legacy `category` remains the primary category.
 
 Use exact names from [Get Categories](#get-categories). On update, send the last response's `category_revision`; stale revisions return `409` without changing fields.
 
@@ -323,13 +314,13 @@ Existing clients can continue sending only `category`. Selecting an existing sec
 
 Responses put the primary first. Category-only edits preserve version/review behavior. Pending sets appear in history at `changes.categories` and `changes.primary_category`, publishing only on approval. Actual selection/proposal changes advance `category_revision`; legacy scalar-only clients do not need it.
 
-Category browsing/filtering matches any membership. A shortcut counts once in each matching category, so adding category totals can exceed the total number of shortcuts. Pending, private and unapproved data do not enter public counts. Category filtering does not change search ranking.
+Category filtering matches any membership. Category totals count a shortcut once per matching category; only public approved shortcuts count.
 
 ### Taglines
 
 `tagline` is optional single-line plain text displayed on cards and below the shortcut name.
 
-Whitespace runs collapse to one ASCII space; surrounding whitespace is trimmed and text normalized to NFC. The limit is 120 Unicode scalar values after normalization, not bytes, UTF-16 units or grapheme clusters. Remaining control characters and lone surrogates return `400`. Decomposed `e` plus an acute accent becomes one `é`; a non-BMP emoji is one scalar.
+Whitespace is collapsed and trimmed; text is NFC-normalized. Maximum 120 Unicode scalar values after normalization. Invalid control characters and lone surrogates return `400`.
 
 | Request value | Create | Update |
 |---|---|---|
@@ -381,11 +372,11 @@ For example, shortcut response objects may contain:
 {"version":"1.2.0","action_count":null}
 ```
 
-Counts come from original workflow bytes and include control-flow and comment entries. Nested shortcuts are not expanded; this is a static stored-action count, not an execution estimate or AI analysis.
+Counts include control-flow and comment entries without expanding nested shortcuts.
 
-Only a proven accepted published version has a count. List/detail keep that count while an update is pending. Draft, pending, rejected, delisted or unproven records return `null`. A successful security assessment alone does not establish a count; reading it never triggers a scan.
+Only a proven accepted published version has a count. List/detail keep that count while an update is pending. Draft, pending, rejected, delisted or unproven records return `null`.
 
-History and ordinary detail `latest_update` include a count only for the exact currently accepted approved update. Older, pending, rejected or unproven entries return `null`, even when version labels or URLs match. Clients must handle unknown/missing separately from zero and show only nonnegative integers. Plain-text version endpoints and download redirects retain their formats. Counts do not expose private content or scan reports.
+History and ordinary detail `latest_update` include a count only for the exact currently accepted approved update. Older, pending, rejected or unproven entries return `null`, even when version labels or URLs match. Clients must handle unknown/missing separately from zero and show only nonnegative integers.
 
 ### Field names and common mistakes
 
@@ -480,13 +471,13 @@ After a server error or lost response, check the result before manually repeatin
 | Submit an initial version | `/shortcuts/<uuid>` |
 | Release an update | `/shortcuts/<uuid>/history` |
 
-These checks use the owner's Authorization header. A repeated update can [replace the pending proposal](#replacing-a-pending-update).
+A repeated update can [replace the pending proposal](#replacing-a-pending-update).
 
 ## Broken links and update notifications
 
 Use **Report → Broken link** on a shortcut detail page if its iCloud link no longer opens. Repeating a report does not create another open report; submission limits keep the review queue useful. Reporting does not remove the shortcut.
 
-Start an update changelog with the most useful change. After approval, notifications for a changed iCloud link can include a short plain-text excerpt (up to 180 characters) and open the correct Shortcuty detail page. Existing likes, follows and notification preferences still determine delivery. Pending or rejected release notes are never used.
+Approved updates with changed iCloud links may notify eligible users with a changelog excerpt of up to 180 characters.
 
 ## Requests API
 
@@ -496,7 +487,7 @@ Start an update changelog with the most useful change. After approval, notificat
 
 Publication is separate from review status and direct-link visibility. `is_published` defaults to `true`. Unpublishing removes public access/discovery but preserves UUID, approved history, likes, lifetime downloads and owner statistics. Republishing restores approved content without changing dates or notifying followers. Pending approvals do not republish a shortcut. Account and moderation restrictions still apply.
 
-`allow_historical_downloads` defaults to `false`. Owners can enable it in Publication settings. Visitors can then download eligible, recorded public releases while the parent shortcut is currently approved, public and published. The additive changelog fields `download_available` and `download_path` identify available releases. `GET /api/shortcuts/{uuid}/versions/{update_id}/get` checks eligibility again, tracks using the existing shortcut-level dedupe and burst policy, and redirects to the original validated iCloud link. A version label is not a release identifier. Old releases without a public-publication receipt stay unavailable; iCloud availability is not guaranteed. Turning the setting off or unpublishing blocks new Shortcuty-provided downloads, but copied links and files cannot be revoked.
+`allow_historical_downloads` defaults to `false`. Owners can enable it in Publication settings. Visitors can then download eligible, recorded public releases while the parent shortcut is currently approved, public and published. The additive changelog fields `download_available` and `download_path` identify available releases. `GET /api/shortcuts/{uuid}/versions/{update_id}/get` checks eligibility and redirects to the original validated iCloud link. A version label is not a release identifier. Old releases without a public-publication receipt stay unavailable; iCloud availability is not guaranteed. Turning the setting off or unpublishing blocks new Shortcuty-provided downloads, but copied links and files cannot be revoked.
 
 Current/latest download formats are unchanged. Existing v1 and v2 edits preserve publication settings and cannot change them. Use the session-authenticated owner endpoint `PUT /api/shortcuts/{uuid}/publication`:
 
@@ -504,10 +495,10 @@ Current/latest download formats are unchanged. Existing v1 and v2 edits preserve
 {"publication_revision": 0, "is_published": false, "allow_historical_downloads": false}
 ```
 
-Pass the latest publication revision. Success returns the three fields with updated revision; `409` requires reload before another edit. Nonowner/missing targets return `404`. Public shortcut totals, creator statistics, discovery, rankings and publication-based Discord roles exclude unpublished shortcuts; owner historical analytics retain them. Republishing does not create engagement, change dates/deduplication or refresh ranking. Historical downloads contribute once to the shortcut total, not separate version analytics.
+Pass the latest publication revision. Success returns the three fields with updated revision; `409` requires reload before another edit. Nonowner/missing targets return `404`. Public shortcut totals, creator statistics, discovery, rankings and publication-based Discord roles exclude unpublished shortcuts; owner historical analytics retain them. Historical downloads contribute to the shortcut's total.
 
 ## Personalized recommendations
 
-[For You API](FOR-YOU-API.md) documents the session-authenticated likes-based feed, private caching, snapshot pagination and unavailable-state handling. It is separate from the V1 API-key endpoints.
+[For You API](FOR-YOU-API.md) documents session-authenticated personalized recommendations.
 
 [Search and related-shortcut retrieval](SEMANTIC-RETRIEVAL.md) explains saved-translation and deterministic workflow signals, compatibility and partial coverage.
