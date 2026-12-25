@@ -1,16 +1,16 @@
 # For You API
 
-`GET /api/recommendations/for-you` uses the existing authenticated app/web account session, separate from the V1 API-key endpoints. It returns recommendations for that account only. Supplying another account ID is not supported. The legacy `/api/recommendations/for-me` route is an alias and retains its top-level `shortcuts` array.
+`GET /api/recommendations/for-you` returns recommendations for the current authenticated app/web account. It uses a session, not a V1 API key; supplying another account ID is unsupported. The legacy `/api/recommendations/for-me` alias retains its top-level `shortcuts` array.
 
 ## Request
 
 | Query | Behavior |
 |---|---|
-| `limit` | Default20; positive integer, capped at40. Legacy alias defaults to10. |
+| `limit` | Default 20; positive integer, capped at 40. Legacy alias defaults to 10. |
 | `cursor` | Opaque next cursor from this account's previous response. |
-| `refresh=0` or `refresh=1` | Accepted for older clients and ignored; neither forces recomputation. |
+| `refresh=0` or `refresh=1` | Accepted for older clients; ignored. |
 
-Unknown or repeated parameters return400. Requests require the current account's existing authentication; account restrictions apply regardless of client version.
+Unknown or repeated parameters return `400`. Account restrictions apply.
 
 ## Response
 
@@ -34,7 +34,7 @@ Unknown or repeated parameters return400. Requests require the current account's
 }
 ```
 
-The example illustrates the field types; diagnostic reasons and snapshot timestamps depend on the current result. Ready responses contain the standard shortcut cards, including categories and nullable action counts. Cursors and snapshots belong to one account and server-generated six-hour snapshot. Do not combine pages from different snapshots.
+Ready responses contain standard shortcut cards, including categories and nullable action counts. Cursors belong to one account and snapshot; do not combine pages from different snapshots.
 
 | State | HTTP | Client behavior |
 |---|---|---|
@@ -45,14 +45,12 @@ The example illustrates the field types; diagnostic reasons and snapshot timesta
 | `snapshot_expired` |409| Discard cursor and reload the first page once. |
 | `rate_limited` |429| Respect `Retry-After`. |
 
-Every non-ready result has an empty `shortcuts` array and `available=false`. Neither endpoint falls back to a general feed or promotional empty state. Errors and empty responses must not move the user's current navigation.
+Non-ready results have `available=false` and an empty `shortcuts` array. Neither route falls back to a general feed or promotional empty state. Errors and empty responses must not change navigation.
 
 ## Refresh and privacy
 
-Ranking lasts six hours from server generation. Only a saved like/unlike change permits an earlier normal rebuild. Visibility, blocks, reports, publication and source freshness are rechecked on reads and filter or suppress cached results without reranking. Revalidate with ordinary first-page GETs after expiry or confirmed account changes; clients have no force-refresh control. `refresh_after_seconds` reports time remaining. Current bounds are12 reads/minute/account/process and two concurrent calculations/process, with one active read per account.
+Snapshots last six hours from server generation. Only a saved like/unlike change permits an earlier normal rebuild. `refresh_after_seconds` is the time remaining; clients cannot force a rebuild. Server restart or cache eviction can expire a snapshot. A stale cursor returns `409` without recomputing; revalidate with a first-page GET after expiry or account changes. Limits: 12 reads/minute/account/process, two concurrent calculations/process, one active read per account.
 
-Responses use `private, no-store`, CDN `no-store` and `Vary: Cookie, Authorization`. Bypass shared response/page/CDN caches. Clear local results on sign-out or account replacement; never show a previous account's feed. Home shows up to six cards and See All; pagination belongs to the full view. Manual recommendation refresh is unavailable.
+Responses use `private, no-store`, CDN `no-store`, and `Vary: Cookie, Authorization`. Bypass shared caches and clear local results on sign-out or account replacement. Home shows up to six cards and See All; paginate only in the full view.
 
-Recommendations use existing fresh embeddings of eligible public shortcuts the account liked. Own shortcuts, already liked items, restricted or unpublished content, blocked creators and viewer-reported items are excluded and rechecked on each read. No likes or history are sent to a model provider, and no persistent personal vector or new tracking is created. The bounded private RAM cache expires without processing inactive accounts.
-
-The existing bounded RAM cache is process-local. A server restart or capacity eviction can require a cold rebuild; this is not a client refresh facility. A cursor whose snapshot is absent or expired returns409 without triggering ranking; restart from page one. No schema change is required.
+Ranking uses fresh embeddings of public shortcuts the account liked. Own, already liked, restricted, unpublished, blocked-creator and viewer-reported items are excluded. Visibility, publication, blocks, viewer reports, source freshness and account restrictions are rechecked on reads without reranking. No likes or history are sent to a model provider, and no persistent personal vector or new tracking is created. The process-local private cache expires without processing inactive accounts.

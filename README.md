@@ -1,4 +1,4 @@
-# V1 API Documentation
+# Shortcuty API v1
 
 Create shortcut drafts, submit them for review, release updates, and check their status.
 
@@ -6,7 +6,7 @@ Create shortcut drafts, submit them for review, release updates, and check their
 
 **Base URL:** `https://shortcuty.app/api/v1`
 
-[Quickstart](#quickstart-create-a-draft-then-submit-it) · [Apple Shortcuts](#apple-shortcuts-setup) · [Endpoints](#endpoints) · [Fields](#shortcut-fields) · [Taglines](#taglines) · [Action counts](#action-counts) · [Troubleshooting](#errors-and-retries)
+[Quickstart](#quickstart-create-a-draft-then-submit-it) · [Apple Shortcuts](#apple-shortcuts-setup) · [Endpoints](#endpoints) · [Fields](#shortcut-fields) · [Taglines](#taglines) · [Action counts](#action-counts) · [Errors](#errors-and-retries)
 
 ## Authentication
 
@@ -40,7 +40,7 @@ curl --request POST 'https://shortcuty.app/api/v1/shortcuts/REPLACE_WITH_SHORTCU
   --header 'Authorization: Bearer YOUR_API_KEY'
 ```
 
-This request has no body. Submission starts review and scanning; it does not mean approval.
+Submission starts review and scanning, not approval.
 
 ### 3. Check its status
 
@@ -126,7 +126,6 @@ The example is abbreviated; the endpoint returns the full list.
 }
 ```
 
-This response is abbreviated. For a complete request, use the [quickstart](#quickstart-create-a-draft-then-submit-it).
 
 ### Get My Shortcuts
 
@@ -162,7 +161,7 @@ Returns one shortcut. See [Visibility and pending versions](#visibility-and-pend
 
 **Access:** Owner only.
 
-**Body:** JSON or Form using the update fields in [Shortcut fields](#shortcut-fields). Send an applicable change; requests with no applicable changes may return `400`. An explicit `tagline` value is a proposal input even when it equals the current text, so a repeated tagline request can still return `200` or `201`.
+**Body:** JSON or Form; see [Shortcut fields](#shortcut-fields). Requests with no applicable changes may return `400`. An explicit `tagline`, even if unchanged, can return `200` or `201`.
 
 Draft edits apply immediately. Other edits follow the applicable approval or review flow. If a proposal is already pending, see [Replacing a pending update](#replacing-a-pending-update).
 
@@ -243,7 +242,7 @@ For example, if the pending proposal changes the URL and version, sending only `
 
 Entries include approved, pending, and rejected updates. `changes` contains proposed field changes; sharing URLs are exposed separately in `sharing_url`.
 
-Each entry also includes `action_count`. It is known only when the stored accepted publication proves that exact current approved update. Historical releases, pending/rejected updates, and other unproven entries return `null`; the server does not copy a count between entries that share a version label or URL. See [Action counts](#action-counts).
+Entries include nullable `action_count`; see [Action counts](#action-counts) for the exact-update rule.
 
 ### Visibility and pending versions
 
@@ -306,9 +305,9 @@ The table is the request field reference for create and update. A dash means the
 
 ### Multiple categories
 
-The multi-category release adds `categories`, `primary_category`, and `category_revision` while retaining the existing scalar `category` as the primary. These changes require the coordinated backend schema rollout; this candidate documentation must be published with that release.
+The legacy `category` remains the primary category.
 
-Use one to three unique exact category names from [Get Categories](#get-categories), with exactly one `primary_category` contained in the array. If `category` is also sent, it must equal that primary. On an update, include the last shortcut response's `category_revision`; a stale value returns `409`, and no fields are changed. Creation does not require a revision.
+Use exact names from [Get Categories](#get-categories). On update, send the last response's `category_revision`; stale revisions return `409` without changing fields.
 
 ```json
 {
@@ -318,19 +317,19 @@ Use one to three unique exact category names from [Get Categories](#get-categori
 }
 ```
 
-Omit all category fields to keep the current selection, including pending category proposals. Explicitly send `["Productivity"]` with that primary to remove secondary categories. Empty/null arrays, duplicates, unknown names, more than three members, missing/conflicting primary values, and invalid field types return `400` atomically. Form callers put the JSON array in one `categories` Text field and the primary/revision in their own Text fields; repeated fields remain invalid.
+Omit all category fields to keep the current selection, including pending proposals. Send a one-element array with its primary to remove secondaries. Empty/null arrays, duplicates, unknown names, more than three members, missing/conflicting primary values and invalid types return `400` atomically. Form clients send one `categories` Text field containing a JSON array and separate Text fields for primary and revision.
 
 Existing clients can continue sending only `category`. Selecting an existing secondary promotes it while retaining the other members. A new category replaces the old primary and preserves its secondaries, including when there are already three members. An unchanged legacy scalar preserves a pending primary selection. A blank/null scalar removes only the primary and promotes the first secondary; with no remaining members it preserves the existing uncategorized behavior. Historical uncategorized shortcuts return `category: null`, `primary_category: null`, and `categories: []`; no arbitrary category is assigned.
 
-Responses return the primary first in `categories`; `primary_category` and `category` agree. Category-only edits keep the current version and existing review behavior. Pending sets are preserved in version history `changes.categories` and `changes.primary_category`, and are published only by the normal approval transaction. Every actual selection/proposal change advances `category_revision`; older clients merge under lock without needing that field.
+Responses put the primary first. Category-only edits preserve version/review behavior. Pending sets appear in history at `changes.categories` and `changes.primary_category`, publishing only on approval. Actual selection/proposal changes advance `category_revision`; legacy scalar-only clients do not need it.
 
 Category browsing/filtering matches any membership. A shortcut counts once in each matching category, so adding category totals can exceed the total number of shortcuts. Pending, private and unapproved data do not enter public counts. Category filtering does not change search ranking.
 
 ### Taglines
 
-`tagline` is optional plain text shown below the shortcut name and on cards. It is supported in JSON, URL-encoded Form, and multipart Form **Text** fields on create/update. Taglines do not accept file uploads or a separate approval endpoint.
+`tagline` is optional single-line plain text displayed on cards and below the shortcut name.
 
-The server collapses each whitespace run (including line breaks) to one ASCII space, trims surrounding whitespace, and normalizes to NFC. The resulting value can contain at most **120 Unicode scalar values**; the limit is not bytes, UTF-16 code units, or displayed grapheme clusters. Remaining control characters and lone surrogates are rejected with `400`. A decomposed `e` plus combining acute accent normalizes to one `é`; an emoji outside the BMP counts as one scalar. Normalization happens before the length check.
+Whitespace runs collapse to one ASCII space; surrounding whitespace is trimmed and text normalized to NFC. The limit is 120 Unicode scalar values after normalization, not bytes, UTF-16 units or grapheme clusters. Remaining control characters and lone surrogates return `400`. Decomposed `e` plus an acute accent becomes one `é`; a non-BMP emoji is one scalar.
 
 | Request value | Create | Update |
 |---|---|---|
@@ -349,13 +348,13 @@ curl --request POST 'https://shortcuty.app/api/v1/shortcuts/REPLACE_WITH_SHORTCU
   --data '{"tagline":"A faster daily plan"}'
 ```
 
-Clear it with `--data '{"tagline":null}'` in JSON or `--data-urlencode 'tagline='` in a URL-encoded Form request. The dedicated `/submit` request remains bodyless and reviews the stored tagline; edit it through `/update` before submitting if needed.
+Clear it with JSON `--data '{"tagline":null}'` or Form `--data-urlencode 'tagline='`. Edit through `/update` before submitting a stored draft if needed.
 
-Draft edits apply immediately. Editing a first pending submission keeps it pending and queues a fresh scan. On an approved shortcut, a changed tagline joins the normal AI assessment of the shortcut and description; there is no separate tagline-review step. It is not an approval promise: unsafe, incomplete, or failed assessments remain in the existing review/retry flow. The approved tagline remains live while its replacement is pending. Existing rejected-submission safeguards still apply.
+Draft edits apply immediately. Editing an initial pending submission queues a new scan and leaves it pending. Approved shortcuts assess changed taglines in the normal review flow; an approved tagline remains live while its replacement is pending.
 
-`shortcut.tagline` is present in create/detail/list shortcut objects and is `null` when cleared. Pending/history changes expose an explicit clear as `changes.tagline: null`. A tagline-only edit leaves `version` unchanged; the plain-text version and download-redirect endpoints keep their existing formats. Ordinary public/app JSON shortcut responses also include the original tagline, subject to their existing access rules; this does not make Creator API writes public.
+`shortcut.tagline` is returned in create/detail/list and ordinary public/app shortcut responses, subject to existing access rules; it is `null` when cleared. Pending/history changes expose an explicit clear as `changes.tagline: null`. A tagline-only edit leaves `version` unchanged; plain-text version and download-redirect endpoints retain their formats.
 
-Tagline translations are separate from author source. Normal submissions/edits and opt-in translation reads can queue matching translations. Changed/cleared taglines cannot reuse a translation for different source text; while a translation is unavailable, clients retain the original. Creator `/api/v1` detail/list responses always return original author text. Saved translation reads are separate, outside the Creator API: `GET /api/shortcuts/<uuid>/translations/<target>?include_tagline=1` or `POST /api/shortcuts/translations/batch` with `include_tagline: true`. Batch items use numeric IDs from ordinary JSON shortcut metadata, not Creator API UUIDs. These routes retain their existing optional-session access checks: approved public shortcuts are readable anonymously; nonpublic/pending sources require an authorized owner/admin session. A Creator Bearer key does not grant that session access. Opt-in source hashes include name, description, and tagline (`shortcut-fields-v2`); legacy translation requests retain their name/description hash. Apply translated text only with a matching target and `field_hashes.tagline` (SHA-256 of original UTF-8 source). Never write translated display text back as the author's source.
+Tagline translations are separate from author source. Submissions/edits and opt-in translation reads may queue matching translations; changed or cleared text cannot reuse a stale translation. Creator API responses always return original text. Saved translation routes (outside V1): `GET /api/shortcuts/<uuid>/translations/<target>?include_tagline=1` and `POST /api/shortcuts/translations/batch` with `include_tagline: true` (numeric IDs from ordinary JSON metadata). Approved public shortcuts are readable anonymously; nonpublic/pending sources require an authorized owner/admin session, not a Creator API key. Opt-in source hashes include name, description and tagline (`shortcut-fields-v2`); legacy requests retain name/description hash. Use translated tagline only for matching target and `field_hashes.tagline` (SHA-256 of original UTF-8 text); otherwise use source. Never write translated display text back as source.
 
 ### Action counts
 
@@ -382,13 +381,11 @@ For example, shortcut response objects may contain:
 {"version":"1.2.0","action_count":null}
 ```
 
-Counts come from the original workflow bytes during normal processing, independently of AI analysis. They count stored action entries, including control-flow and comment entries, without expanding nested shortcuts or estimating how many actions run. They are not derived from descriptions, generated pseudocode, model guesses, or client input.
+Counts come from original workflow bytes and include control-flow and comment entries. Nested shortcuts are not expanded; this is a static stored-action count, not an execution estimate or AI analysis.
 
-The count belongs to the currently accepted published version. While an update is pending, list/detail retain the approved base version's count. Draft, pending, rejected, and delisted shortcut objects return `null`. An older shortcut with no proven accepted count, a changed source, or unavailable count storage also returns `null`; a successful security assessment alone does not guarantee a count is available. Reading the field does not trigger a scan or change moderation status.
+Only a proven accepted published version has a count. List/detail keep that count while an update is pending. Draft, pending, rejected, delisted or unproven records return `null`. A successful security assessment alone does not establish a count; reading it never triggers a scan.
 
-JSON changelog/history entries and the ordinary detail response's `latest_update` object also include `action_count`, subject to the exact-update rule in [Get Shortcut History](#get-shortcut-history). Plain-text version endpoints, download links, and redirect formats retain their existing formats.
-
-Clients should allow missing/null values and keep unknown distinct from zero. Show a numeric count only when it is a nonnegative integer; never substitute `0` for an unknown count. Existing response fields and request workflows remain compatible. Counts do not expose private workflow content, security reports, or pending scans.
+History and ordinary detail `latest_update` include a count only for the exact currently accepted approved update. Older, pending, rejected or unproven entries return `null`, even when version labels or URLs match. Clients must handle unknown/missing separately from zero and show only nonnegative integers. Plain-text version endpoints and download redirects retain their formats. Counts do not expose private content or scan reports.
 
 ### Field names and common mistakes
 
@@ -493,23 +490,21 @@ Start an update changelog with the most useful change. After approval, notificat
 
 ## Requests API
 
-[Requests API v1](REQUESTS-API.md) uses the existing account session under `/api`, with capability-gated availability. Its authentication is separate from the bearer-key V1 shortcut endpoints above.
+[Requests API v1](REQUESTS-API.md) documents the separate session-authenticated Requests endpoints under `/api`.
 
 ## Publication and previous-version downloads
 
-Owner publication is separate from review status and direct-link visibility. `is_published` defaults to `true`; unpublishing preserves the shortcut UUID, approved history, likes, lifetime download totals and owner statistics, while removing public access and discovery. Republish restores the currently approved content without resetting its dates or notifying followers. A pending update remains pending. Approval while unpublished does not republish the shortcut. Moderation and account restrictions still apply.
+Publication is separate from review status and direct-link visibility. `is_published` defaults to `true`. Unpublishing removes public access/discovery but preserves UUID, approved history, likes, lifetime downloads and owner statistics. Republishing restores approved content without changing dates or notifying followers. Pending approvals do not republish a shortcut. Account and moderation restrictions still apply.
 
 `allow_historical_downloads` defaults to `false`. Owners can enable it in Publication settings. Visitors can then download eligible, recorded public releases while the parent shortcut is currently approved, public and published. The additive changelog fields `download_available` and `download_path` identify available releases. `GET /api/shortcuts/{uuid}/versions/{update_id}/get` checks eligibility again, tracks using the existing shortcut-level dedupe and burst policy, and redirects to the original validated iCloud link. A version label is not a release identifier. Old releases without a public-publication receipt stay unavailable; iCloud availability is not guaranteed. Turning the setting off or unpublishing blocks new Shortcuty-provided downloads, but copied links and files cannot be revoked.
 
-Current/latest download routes and formats are unchanged. Old clients may ignore the optional new response fields. Existing v1 and v2 edit requests preserve publication and history-download settings when they omit them; those endpoints cannot change these settings. The additive session-authenticated owner endpoint is `PUT /api/shortcuts/{uuid}/publication`:
+Current/latest download formats are unchanged. Existing v1 and v2 edits preserve publication settings and cannot change them. Use the session-authenticated owner endpoint `PUT /api/shortcuts/{uuid}/publication`:
 
 ```json
 {"publication_revision": 0, "is_published": false, "allow_historical_downloads": false}
 ```
 
-Send the revision from the latest shortcut response. A successful response returns those three fields with the updated revision. `409` requires reloading before another edit; nonowner or missing targets return `404`. This endpoint requires the existing app/web session and is outside the v1 API-key endpoint set. No current API-key route or error contract changes.
-
-Public shortcut totals, creator statistics, discovery, rankings and publication-based Discord roles exclude unpublished shortcuts. Owner historical analytics retain them. Unpublish/republish does not add engagement, reset deduplication, change release dates or create a ranking freshness event. Historical downloads contribute once to the existing shortcut total; version-level analytics are not introduced.
+Pass the latest publication revision. Success returns the three fields with updated revision; `409` requires reload before another edit. Nonowner/missing targets return `404`. Public shortcut totals, creator statistics, discovery, rankings and publication-based Discord roles exclude unpublished shortcuts; owner historical analytics retain them. Republishing does not create engagement, change dates/deduplication or refresh ranking. Historical downloads contribute once to the shortcut total, not separate version analytics.
 
 ## Personalized recommendations
 

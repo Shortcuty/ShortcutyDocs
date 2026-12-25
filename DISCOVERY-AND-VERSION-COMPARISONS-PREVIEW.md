@@ -1,8 +1,6 @@
 # Discovery criteria and public version comparisons
 
-These additive APIs use explicit schema, writer and read readiness checks.
-The app and website expose category and action-count filters. Historical facts
-bind exact approved public update identities.
+Preview: discovery criteria and version comparisons are gated by server and client readiness.
 
 ## Discovery
 
@@ -18,24 +16,7 @@ The existing API `app` parameter and app lookup endpoint remain supported for
 compatibility; the app and website no longer offer required-app filtering. Stored
 metadata is retained, and no further app-metadata extraction is scheduled.
 
-Count filtering narrows with the accepted workflow state/candidate join, then
-verifies the publication identity digest and exact response snapshot with the
-existing accepted-publications reader. It never reads scan reports/private JSON,
-chooses a latest candidate, or substitutes a pending count. Discovery capture,
-page rechecks and app choices also enforce the existing ledger-derived permanent
-deactivation policy for published metadata. Action-count bounds additionally
-exclude temporary-banned authors, matching the released count reader. Capture remains
-bounded at 1000 candidates, with existing truncation semantics. Count verification
-uses batches of at most 100; it rechecks eligibility on every cursor page.
-`applied_filters` includes both bounds, and cursor fingerprints bind them.
-Serialization now uses the existing batch serializer, avoiding one count query
-per card. Default, unfiltered capture still selects IDs only.
-
-The existing source/approval/snapshot/app-index/coverage gates for discovery
-remain mandatory. Count readiness alone does **not** activate discovery or prove
-its older immutable app metadata/index storage is populated. This patch does not
-migrate, attest, or backfill that pipeline. Legacy listings and semantic search
-keep their existing routes and ranking.
+Discovery uses counts for the exact accepted public version only; pending or unproven counts never match. Permanent deactivation restrictions apply to published metadata, and temporarily banned authors are excluded from action-count filters. Capture is limited to 1000 candidates, with existing truncation semantics. Eligibility is rechecked on each page. `applied_filters` and cursor fingerprints include both count bounds. Count readiness alone does not enable discovery. Existing discovery routes and ranking are unchanged.
 
 ## Comparison
 
@@ -44,14 +25,7 @@ accepts exactly two distinct positive INT update IDs. Version labels are display
 text, not identifiers. Non-V1 changelog entries add optional `update_id`; old
 clients ignore it, and new clients tolerate omission/corrupt optional IDs.
 
-The endpoint is default off (`VERSION_COMPARISON_ENABLED`). Both updates must
-belong to the same currently approved, public shortcut and have approved status.
-Owners/admins receive no broader comparison access. The parent must pass the
-existing ledger-derived account-access policy both before and after evidence
-reads; receipt writes/reads independently apply that policy. Ineligible, cross-shortcut,
-pending, rejected and private targets return indistinguishable 404 responses.
-Status, visibility and update rows are rechecked after optional evidence reads.
-Responses use `Cache-Control: private, no-store`. Temporary bans preserve published release notes, while numeric counts and optional receipt evidence remain unknown; a new ban during reads suppresses already-read evidence before response.
+Version comparison is disabled by default. Both distinct update IDs must belong to the same currently approved, public shortcut and be approved. Owners/admins have no broader access. Account restrictions, visibility and update status are checked throughout; ineligible, cross-shortcut, pending, rejected and private targets return `404`. Responses use `Cache-Control: private, no-store`. Temporary bans preserve published release notes but suppress counts and optional evidence, including a ban detected during reads.
 
 The version-1 response contains `scope: approved_public_updates`, `before` and
 `after` with update ID, version, exact stored release notes/date, nullable action
@@ -70,62 +44,10 @@ not confirmed connections or an exhaustive destination inventory. Only normalize
 HTTP(S) hostnames are retained: userinfo, port, path, query and fragment never
 enter the ledger or response. Apps are bundle IDs; no new App Store lookups run.
 
-## Approval-time evidence and rollout
+## Historical version evidence
 
-The review-only `schema/public-version-evidence-proposal.sql` adds
-`shortcut_public_version_evidence`. All three factory attestations default false:
-`public_version_evidence_schema_ready`, `public_version_evidence_writer_ready`,
-`public_version_evidence_reads_ready`. They require the existing accepted-workflow
-writer/epoch; reads require schema and writer readiness first.
-
-After an update is approved, the existing approval transaction may capture a
-receipt only when the exact candidate has become the accepted publication, the
-parent is approved/public, and the final approved update matches its artifact.
-It stores the accepted count plus an optional bounded public projection of that
-candidate's exact legacy catalog IDs, or the exact snapshot published on that
-same approval cursor when the immutable metadata producer is enabled. That snapshot
-must match the current parent pointer, accepted source hash, update ID, URL/version,
-complete extraction and publication marker. Count-only candidates with no matching
-evidence still create count-only receipts. It never fills facts from mutable live
-links or another scan candidate.
-Existing metadata snapshots do not prove historical public visibility and are
-not used as fallback. Initial releases without an update ID, private approvals,
-metadata refresh/recount operations, and older versions create no history receipt.
-
-Receipts bind shortcut/update IDs, approved revision/time, accepted source and
-workflow capability epoch. A matching retry is idempotent. A reused approval with
-missing/different provenance permanently invalidates its earlier receipt rather
-than reviving old evidence. Reads require the current epoch and an uninvalidated
-receipt. Update/shortcut deletion cascades receipts. Reader/schema failure leaves
-release notes available and historical facts unknown; no historical parse/scan is
-authorized. The existing reader may prove the exact currently accepted update's
-count independently, but cannot fill an older update by matching labels/URLs.
-
-Before activation, the integration owner must review the new schema and approval
-writer, prove MySQL rollback/locking/collation/cascade behavior in disposable
-staging, upgrade all approval writers, assess coverage, and independently enable
-backend reads plus website/app gates. If an older writer runs, keep reads disabled
-until the capability epoch/provenance is reestablished; old epoch receipts cannot
-be assumed valid. Do not rebuild historical evidence from private stages or
-rescan merely to fill the UI. Disabling read/UI flags rolls back presentation;
-retain the additive storage and approval-compatible writers.
+Evidence is captured only when an exact approved update becomes the current accepted public publication. It may contain the accepted action count alone or the available static metadata for that exact approval. Missing or invalid evidence remains unknown, including historical releases without receipts, initial releases without an update ID, private approvals, and metadata refreshes. Approval retries are idempotent; mismatched provenance invalidates the receipt. Deletion removes receipts. If historical evidence is unavailable, release notes remain readable, and only the proven current update's count can be returned. Versions are not matched by display label or URL. No historical parse or scan is triggered.
 
 ## Interface
 
-The app and website retain the existing home layout. Category/action criteria
-are disclosed inside one existing filter control. Categories/capabilities load
-only on opening it.
-Action presets are any, 0–25, 26–100 and 101+. Clearing criteria restores the original
-home feeds. Comparison opens on demand inside existing history, between adjacent
-approved update IDs; it creates no permanent home section, card badge or toolbar.
-Native comparisons additionally require `VERSION_COMPARISONS_READY`; discovery
-continues to require `DISCOVERY_FILTERS_READY`. The website comparison flag also
-defaults false. No build configuration enables either native flag in this patch.
-
-Labels are supplied for all 13 existing supported locales, including Arabic.
-Controls retain native labels, keyboard disclosure/focus and retry states; zero
-and unknown counts are distinct. Native views were typechecked against the iOS
-27.1 simulator SDK at deployment target iOS 26 with inert boundaries. The full app,
-widget and test target also compile in an unsigned simulator build with feature
-flags enabled only for verification. Live visual/VoiceOver verification remains
-a release gate. See the handoff for exact source and build receipts.
+Category and action-count criteria appear in the existing filter control. Presets: any, 0–25, 26–100 and 101+. Clear filters to restore the home feeds. Comparison opens from history between adjacent approved update IDs. Discovery and comparison availability are controlled separately for native app and website; website comparisons are disabled by default. Labels are supplied for all 13 supported locales.
